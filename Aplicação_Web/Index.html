@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <title>Monitoramento Energia & Água - PI 5 UNIVESP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes"/>
+  <meta name="theme-color" content="#4361ee"/>
+
+  <!-- Bootstrap 5 + Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  
+  <!-- CSS Personalizado -->
+  <link rel="stylesheet" href="css/style.css"/>
+  
+  <!-- Firebase Config (NÃO COMMITAR este arquivo!) -->
+  <script src="config.js"></script>
+</head>
+<body>
+
+  <!-- TELA DE LOGIN -->
+  <div id="login-container" class="login-container">
+    <div class="login-card">
+      <div class="login-header">
+        <img src="assets/logo_estufa.jpg" alt="Logo UNIVESP" class="logo"/>
+        <h2>Monitoramento Energia & Água</h2>
+        <p class="text-muted">PI 5 UNIVESP</p>
+      </div>
+      <form id="loginForm">
+        <div class="mb-3">
+          <label class="form-label">E-mail</label>
+          <input type="email" class="form-control form-control-lg" id="email" placeholder="seu@email.com" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Senha</label>
+          <input type="password" class="form-control form-control-lg" id="password" placeholder="••••••" required>
+        </div>
+        <button type="submit" class="btn btn-login">
+          <i class="bi bi-box-arrow-in-right"></i> Entrar
+        </button>
+      </form>
+    </div>
+  </div>
+  
+  <!-- DASHBOARD -->
+  <div id="dashboard-container" class="dashboard-container" style="display: none;">
+    
+    <!-- HEADER -->
+    <div class="app-header">
+      <div class="header-left">
+        <img src="assets/logo_estufa.jpg" alt="Logo UNIVESP" class="logo"/>
+        <div id="status-esp32" class="status-esp32-container status-esp32-offline">
+          <span class="status-indicator status-offline"></span>
+          <span id="status-esp32-text">ESP32: Offline</span>
+        </div>
+      </div>
+      <div class="header-center">
+        <div class="header-title">
+          <h1><i class="bi bi-lightning-charge-fill me-2"></i>Monitoramento Energia & Água - PI 5 UNIVESP</h1>
+          <p id="ultima-atualizacao" class="opacity-75 small">Aguardando dados...</p>
+        </div>
+      </div>
+      <div class="header-buttons d-flex gap-2">
+        <button class="btn btn-light btn-sm rounded-pill px-3" onclick="refreshDataManual()">
+          <i class="bi bi-arrow-repeat"></i>
+        </button>
+        <button class="btn btn-danger btn-sm rounded-pill px-3" onclick="logout()">
+          <i class="bi bi-box-arrow-right"></i> Sair
+        </button>
+      </div>
+    </div>
+    
+    <!-- TABS -->
+    <div class="nav-tabs-custom">
+      <button class="nav-tab-btn active" onclick="switchTab('dashboard')">
+        <i class="bi bi-speedometer2"></i> Dashboard
+      </button>
+      <button class="nav-tab-btn" onclick="switchTab('analytics')">
+        <i class="bi bi-graph-up"></i> Análise de Energia
+      </button>
+      <button class="nav-tab-btn" onclick="switchTab('history')">
+        <i class="bi bi-clock-history"></i> Histórico Completo
+      </button>
+    </div>
+    
+    <!-- TAB DASHBOARD -->
+    <div id="tab-dashboard" class="tab-content">
+      
+      <!-- Métricas principais -->
+      <div class="row g-4 mb-4">
+        <div class="col-6 col-lg-3">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <div class="metric-title text-muted small">Tensão</div>
+                <div class="metric-value fs-3 fw-bold">
+                  <span id="tensao">0.0</span><span class="metric-unit fs-6"> V</span>
+                </div>
+              </div>
+              <div><i class="bi bi-lightning-charge fs-2" style="color: var(--primary);"></i></div>
+            </div>
+            <div class="progress mt-2" style="height:4px">
+              <div id="tensao-bar" class="progress-bar bg-primary" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <div class="metric-title text-muted small">Corrente</div>
+                <div class="metric-value fs-3 fw-bold">
+                  <span id="corrente">0.000</span><span class="metric-unit fs-6"> A</span>
+                </div>
+              </div>
+              <div><i class="bi bi-water fs-2" style="color: #17a2b8;"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <div class="metric-title text-muted small">Potência</div>
+                <div class="metric-value fs-3 fw-bold">
+                  <span id="potencia">0.0</span><span class="metric-unit fs-6"> W</span>
+                </div>
+              </div>
+              <div><i class="bi bi-fire fs-2" style="color: var(--warning);"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <div class="metric-title text-muted small">Energia</div>
+                <div class="metric-value fs-3 fw-bold">
+                  <span id="energia">0.000</span><span class="metric-unit fs-6"> kWh</span>
+                </div>
+              </div>
+              <div><i class="bi bi-speedometer2 fs-2" style="color: var(--success);"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Parâmetros Elétricos -->
+      <div class="row g-4 mb-4">
+        <div class="col-12">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center flex-wrap">
+              <div class="section-title-icon">
+                <i class="bi bi-graph-up fs-5"></i> Parâmetros Elétricos
+              </div>
+              <span class="badge bg-success rounded-pill" id="fp-badge-compact">FP: 0.00</span>
+            </div>
+            <div class="compact-params">
+              <div class="param-compact-item">
+                <div class="param-compact-value"><span id="frequencia">0.0</span> Hz</div>
+                <div class="param-compact-label">Frequência</div>
+              </div>
+              <div class="param-compact-item">
+                <div class="param-compact-value"><span id="pot-aparente">0.0</span> VA</div>
+                <div class="param-compact-label">Potência Aparente</div>
+              </div>
+              <div class="param-compact-item">
+                <div class="param-compact-value"><span id="fator-potencia-val">0.00</span></div>
+                <div class="param-compact-label">Fator Potência</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Stats Dashboard -->
+      <div class="dashboard-stats">
+        <div class="stat-card">
+          <div class="stat-value" id="dashboard-consumo-total">0</div>
+          <div class="stat-label">Consumo Total (kWh)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="dashboard-custo-total">R$ 0,00</div>
+          <div class="stat-label">Custo Acumulado</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="dashboard-custo-mes">R$ 0,00</div>
+          <div class="stat-label">Custo no Mês</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="dashboard-potencia-media">0 W</div>
+          <div class="stat-label">Potência Média</div>
+        </div>
+      </div>
+      
+      <!-- Nível de Água -->
+      <div class="row g-4 mb-4">
+        <div class="col-12">
+          <div class="metric-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h5 class="mb-0"><i class="bi bi-droplet-half me-2"></i>Nível de Água - Reservatório (50 cm)</h5>
+              <span class="badge bg-primary rounded-pill" id="nivel-percentual-badge">0%</span>
+            </div>
+            <div class="water-level-container">
+              <div class="water-level-fill" id="water-fill"><span id="water-level-text">0%</span></div>
+            </div>
+            <div class="water-mini-info">
+              <span><i class="bi bi-rulers"></i> Nível atual:</span>
+              <strong><span id="nivel-agua-mm">0</span> mm</strong>
+              <span class="text-muted small">/ 500 mm</span>
+              <span class="ms-auto"><i class="bi bi-clock"></i> <span id="ultima-leitura-horario" class="small">---</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Tabela de últimas leituras -->
+      <div class="table-container">
+        <h5 class="mb-3"><i class="bi bi-clock-history me-2"></i>Últimas Leituras</h5>
+        <div class="table-responsive-custom">
+          <table class="table table-hover table-compact">
+            <thead class="table-light">
+              <tr>
+                <th>Data/Hora</th>
+                <th>Tensão (V)</th>
+                <th>Corrente (A)</th>
+                <th>Potência (W)</th>
+                <th>Energia (kWh)</th>
+                <th>Nível %</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-historico">
+              <tr><td colspan="6" class="text-center">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    
+    <!-- TAB ANÁLISE DE ENERGIA -->
+    <div id="tab-analytics" class="tab-content" style="display: none;">
+      <!-- KPIs -->
+      <div class="analytics-card">
+        <div class="analytics-title">📊 Indicadores de Consumo Real</div>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-value" id="consumo-total-real">0</div>
+            <div class="kpi-label">Consumo Total Real (kWh)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value" id="media-potencia">0</div>
+            <div class="kpi-label">Potência Média (W)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value" id="max-potencia">0</div>
+            <div class="kpi-label">Pico de Potência (W)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value" id="total-horas">0</div>
+            <div class="kpi-label">Tempo Operação (h)</div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Gráfico Consumo -->
+      <div class="analytics-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div class="analytics-title mb-0">📈 Consumo de Energia Real (kWh)</div>
+          <div class="period-selector">
+            <button class="period-btn active" data-chart="consumo" data-period="dia">Diário</button>
+            <button class="period-btn" data-chart="consumo" data-period="hora">Hora a Hora</button>
+            <button class="period-btn" data-chart="consumo" data-period="semana">Semanal</button>
+            <button class="period-btn" data-chart="consumo" data-period="mes">Mensal</button>
+          </div>
+        </div>
+        <div class="chart-container"><canvas id="consumo-chart"></canvas></div>
+      </div>
+      
+      <!-- Gráfico Potência -->
+      <div class="analytics-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div class="analytics-title mb-0">⚡ Potência Elétrica (W)</div>
+          <div class="period-selector">
+            <button class="period-btn active" data-chart="potencia" data-period="dia">Diário</button>
+            <button class="period-btn" data-chart="potencia" data-period="hora">Hora a Hora</button>
+            <button class="period-btn" data-chart="potencia" data-period="semana">Semanal</button>
+            <button class="period-btn" data-chart="potencia" data-period="mes">Mensal</button>
+          </div>
+        </div>
+        <div class="chart-container"><canvas id="potencia-chart"></canvas></div>
+      </div>
+      
+      <!-- Custos e Tarifas -->
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="analytics-card">
+            <div class="analytics-title">💰 Custo Real de Energia</div>
+            <div class="text-center py-3">
+              <div class="cost-value-large" id="custo-total-real">R$ 0,00</div>
+              <small>Custo acumulado desde o início</small>
+            </div>
+            <div class="row mt-3">
+              <div class="col-6">
+                <div class="kpi-card">
+                  <div class="kpi-value" id="custo-mes-atual">R$ 0,00</div>
+                  <div class="kpi-label">Mês Atual</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="kpi-card">
+                  <div class="kpi-value" id="custo-ano-atual">R$ 0,00</div>
+                  <div class="kpi-label">Ano Atual</div>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Tarifa Section -->
+            <div class="tariff-section">
+              <div class="tariff-header" onclick="toggleTariff()">
+                <span><i class="bi bi-gear"></i> Configuração da Tarifa</span>
+                <i class="bi bi-chevron-down" id="tariff-icon"></i>
+              </div>
+              <div class="tariff-content" id="tariff-content">
+                <div class="row g-2">
+                  <div class="col-md-5">
+                    <label class="form-label small">TE (R$/kWh)</label>
+                    <input type="number" step="0.001" class="form-control form-control-sm" id="tarifa-te" value="0.856">
+                  </div>
+                  <div class="col-md-5">
+                    <label class="form-label small">TUSD (R$/kWh)</label>
+                    <input type="number" step="0.001" class="form-control form-control-sm" id="tarifa-tusd" value="0.389">
+                  </div>
+                  <div class="col-md-2">
+                    <label class="form-label small">Bandeira</label>
+                    <select class="form-select form-select-sm" id="bandeira">
+                      <option value="0">Verde</option>
+                      <option value="0.018">Amarela</option>
+                      <option value="0.044">Vermelha 1</option>
+                      <option value="0.075">Vermelha 2</option>
+                    </select>
+                  </div>
+                  <div class="col-12 mt-2">
+                    <button class="btn btn-primary btn-sm w-100" onclick="calcularCustos()">
+                      <i class="bi bi-calculator"></i> Recalcular
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-2 text-center">
+                  <small>Tarifa atual: <strong id="tarifa-atual">R$ 1,245/kWh</strong></small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="col-lg-6">
+          <div class="analytics-card">
+            <div class="analytics-title">📅 Consumo Mensal Real (kWh)</div>
+            <div class="chart-container" style="height: 200px;">
+              <canvas id="consumo-mensal-chart"></canvas>
+            </div>
+            <div class="text-center mt-2">
+              <small>Consumo acumulado por mês (kWh)</small>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Estatísticas de Custo -->
+      <div class="analytics-card">
+        <div class="analytics-title">📉 Estatísticas de Custo</div>
+        <div class="row">
+          <div class="col-md-3 col-6">
+            <div class="kpi-card">
+              <div class="kpi-value" id="custo-media-mensal">R$ 0,00</div>
+              <div class="kpi-label">Média Mensal</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="kpi-card">
+              <div class="kpi-value" id="custo-max-mes">R$ 0,00</div>
+              <div class="kpi-label">Mês de Maior Custo</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="kpi-card">
+              <div class="kpi-value" id="custo-projecao">R$ 0,00</div>
+              <div class="kpi-label">Projeção Anual</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="kpi-card">
+              <div class="kpi-value" id="custo-media-diaria">R$ 0,00</div>
+              <div class="kpi-label">Média Diária</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- TAB HISTÓRICO COMPLETO -->
+    <div id="tab-history" class="tab-content" style="display: none;">
+      <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" onclick="downloadFullCSV()">
+            <i class="bi bi-download"></i> Baixar CSV
+          </button>
+          <button class="btn btn-danger" onclick="solicitarLimpezaHistorico()">
+            <i class="bi bi-trash"></i> Limpar Histórico
+          </button>
+        </div>
+      </div>
+      <div class="table-container">
+        <div class="history-table-wrapper">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Data/Hora</th>
+                <th>Tensão (V)</th>
+                <th>Corrente (A)</th>
+                <th>Potência (W)</th>
+                <th>Energia (kWh)</th>
+                <th>Nível %</th>
+              </tr>
+            </thead>
+            <tbody id="full-history-tbody">
+              <tr><td colspan="6" class="text-center">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript Principal -->
+  <script src="js/app.js"></script>
+</body>
+</html>
